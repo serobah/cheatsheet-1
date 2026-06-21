@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Stopwatch</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #0a0a0a;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+    }
+
+    .ring {
+      position: relative;
+      width: 280px;
+      height: 280px;
+      margin-bottom: 48px;
+    }
+
+    svg.progress-ring {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform: rotate(-90deg);
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: #1e1e1e;
+      stroke-width: 6;
+    }
+
+    .ring-fill {
+      fill: none;
+      stroke: #00e5a0;
+      stroke-width: 6;
+      stroke-linecap: round;
+      stroke-dasharray: 816;
+      stroke-dashoffset: 816;
+      transition: stroke-dashoffset 0.1s linear, stroke 0.3s ease;
+    }
+
+    .ring-fill.running {
+      stroke: #00e5a0;
+    }
+
+    .ring-fill.stopped {
+      stroke: #ff4757;
+    }
+
+    .time-display {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .time {
+      font-size: 52px;
+      font-weight: 200;
+      letter-spacing: 2px;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+
+    .ms {
+      font-size: 24px;
+      font-weight: 300;
+      color: #666;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-label {
+      font-size: 11px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: #444;
+      margin-top: 6px;
+      transition: color 0.3s ease;
+    }
+
+    .status-label.running {
+      color: #00e5a0;
+    }
+
+    .status-label.stopped {
+      color: #ff4757;
+    }
+
+    .hint {
+      font-size: 13px;
+      color: #333;
+      letter-spacing: 1px;
+      text-align: center;
+      line-height: 2;
+    }
+
+    .hint span {
+      display: block;
+      font-size: 11px;
+      color: #222;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .tap-zone {
+      position: fixed;
+      inset: 0;
+      cursor: pointer;
+      z-index: 10;
+    }
+
+    .pulse {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: transparent;
+      border: 2px solid transparent;
+      animation: none;
+    }
+
+    .pulse.active {
+      border-color: #00e5a040;
+      animation: pulse-anim 1.5s ease-out infinite;
+    }
+
+    @keyframes pulse-anim {
+      0%   { transform: scale(1);   opacity: 1; }
+      100% { transform: scale(1.18); opacity: 0; }
+    }
+
+    .laps {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      max-height: 35vh;
+      overflow-y: auto;
+      padding: 0 24px 24px;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .lap-item {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #333;
+      border-top: 1px solid #111;
+      padding-top: 6px;
+      font-variant-numeric: tabular-nums;
+      animation: fade-in 0.2s ease;
+    }
+
+    .lap-item:first-child {
+      color: #555;
+    }
+
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .vol-icon {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #222;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      pointer-events: none;
+    }
+
+    .vol-icon svg {
+      opacity: 0.3;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="tap-zone" id="tapZone"></div>
+
+  <div class="ring" id="ring">
+    <svg class="progress-ring" width="280" height="280" viewBox="0 0 280 280">
+      <circle class="ring-bg" cx="140" cy="140" r="130"/>
+      <circle class="ring-fill" id="ringFill" cx="140" cy="140" r="130"/>
+    </svg>
+    <div class="pulse" id="pulse"></div>
+    <div class="time-display">
+      <div class="time" id="timeDisplay">00:00</div>
+      <div class="ms" id="msDisplay">.00</div>
+      <div class="status-label" id="statusLabel">tap to start</div>
+    </div>
+  </div>
+
+  <div class="hint">
+    Press <strong>Volume Up</strong> to start &amp; stop
+    <span>or tap anywhere</span>
+  </div>
+
+  <div class="laps" id="lapList"></div>
+
+  <div class="vol-icon">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+      <line x1="19" y1="9" x2="23" y2="15"/><line x1="23" y1="9" x2="19" y2="15"/>
+    </svg>
+    VOL+
+  </div>
+
+  <script>
+    const timeDisplay  = document.getElementById('timeDisplay');
+    const msDisplay    = document.getElementById('msDisplay');
+    const statusLabel  = document.getElementById('statusLabel');
+    const ringFill     = document.getElementById('ringFill');
+    const pulse        = document.getElementById('pulse');
+    const tapZone      = document.getElementById('tapZone');
+    const lapList      = document.getElementById('lapList');
+
+    const RING_CIRC    = 2 * Math.PI * 130; // ~816.8
+    const LAP_CYCLE    = 60000; // ring fills every 60 s
+
+    let running  = false;
+    let startTs  = 0;
+    let elapsed  = 0;
+    let rafId    = null;
+    let lapCount = 0;
+    let lapStart = 0;
+
+    function pad(n, digits) {
+      return String(n).padStart(digits, '0');
+    }
+
+    function formatTime(ms) {
+      const totalSec = Math.floor(ms / 1000);
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      const cs = Math.floor((ms % 1000) / 10);
+      return {
+        main: `${pad(m, 2)}:${pad(s, 2)}`,
+        cs:   `.${pad(cs, 2)}`
+      };
+    }
+
+    function updateRing(ms) {
+      const fraction = (ms % LAP_CYCLE) / LAP_CYCLE;
+      const offset   = RING_CIRC * (1 - fraction);
+      ringFill.style.strokeDashoffset = offset;
+    }
+
+    function tick() {
+      const now     = performance.now();
+      const total   = elapsed + (now - startTs);
+      const { main, cs } = formatTime(total);
+      timeDisplay.textContent = main;
+      msDisplay.textContent   = cs;
+      updateRing(total);
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function toggle() {
+      if (!running) {
+        start();
+      } else {
+        stop();
+      }
+    }
+
+    function start() {
+      running  = true;
+      startTs  = performance.now();
+      lapStart = elapsed;
+      rafId    = requestAnimationFrame(tick);
+
+      ringFill.classList.remove('stopped');
+      ringFill.classList.add('running');
+      statusLabel.className = 'status-label running';
+      statusLabel.textContent = 'running';
+      pulse.classList.add('active');
+    }
+
+    function stop() {
+      running  = false;
+      elapsed += performance.now() - startTs;
+      cancelAnimationFrame(rafId);
+
+      ringFill.classList.remove('running');
+      ringFill.classList.add('stopped');
+      statusLabel.className = 'status-label stopped';
+      statusLabel.textContent = 'stopped';
+      pulse.classList.remove('active');
+
+      addLap(elapsed - lapStart);
+    }
+
+    function addLap(ms) {
+      lapCount++;
+      const { main, cs } = formatTime(ms);
+      const item = document.createElement('div');
+      item.className = 'lap-item';
+      item.innerHTML = `<span>Lap ${lapCount}</span><span>${main}${cs}</span>`;
+      lapList.prepend(item);
+    }
+
+    // Tap / click anywhere
+    tapZone.addEventListener('click', toggle);
+
+    // Volume Up key — works on many Android browsers (keyCode 175 / AudioVolumeUp)
+    document.addEventListener('keydown', (e) => {
+      if (
+        e.key === 'AudioVolumeUp' ||
+        e.code === 'AudioVolumeUp' ||
+        e.keyCode === 175
+      ) {
+        e.preventDefault();
+        toggle();
+      }
+    });
+
+    // MediaSession play/pause fallback (some devices route vol-up through media keys)
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.setActionHandler('play',  () => { if (!running) toggle(); });
+      navigator.mediaSession.setActionHandler('pause', () => { if (running)  toggle(); });
+    }
+
+    // Keep page awake while running (where supported)
+    let wakeLock = null;
+    async function requestWakeLock() {
+      if ('wakeLock' in navigator) {
+        try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+      }
+    }
+    requestWakeLock();
+  </script>
+</body>
+</html>
